@@ -152,22 +152,41 @@ pipeline {
                     & $py -m pip install -r "$deploy/requirements.txt"
                     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-                    # 4. Start Uvicorn in the background
-                    $outLog = "$deploy/logs/uvicorn.out.log"
-                    $errLog = "$deploy/logs/uvicorn.err.log"
-                    $uvArgs = @("-m", "uvicorn", "app.main:app", "--host", $env:APP_HOST, "--port", "$port")
-                    $proc = Start-Process -FilePath $py -ArgumentList $uvArgs -WorkingDirectory $deploy `
-                                          -WindowStyle Hidden -RedirectStandardOutput $outLog -RedirectStandardError $errLog -PassThru
-                    Set-Content -Path "$deploy/app.pid" -Value $proc.Id -Encoding ascii
-                    Write-Host "Started Uvicorn PID $($proc.Id)"
+                    # 4. Start Uvicorn fully detached through WMI. A child started with Start-Process
+                    #    inherits this step's output pipe, and the Jenkins step then never finishes.
+                    $deployWin = [System.IO.Path]::GetFullPath($deploy)
+                    $pyWin     = [System.IO.Path]::GetFullPath($py)
+                    $outLog    = [System.IO.Path]::GetFullPath("$deploy/logs/uvicorn.out.log")
+                    $errLog    = [System.IO.Path]::GetFullPath("$deploy/logs/uvicorn.err.log")
+                    $launcher  = [System.IO.Path]::GetFullPath("$deploy/start_app.cmd")
+                    Set-Content -Path $launcher -Encoding ascii -Value @(
+                        "@echo off",
+                        "cd /d `"$deployWin`"",
+                        "set PYTHONUTF8=1",
+                        "set EASYOCR_MODULE_PATH=$env:EASYOCR_MODULE_PATH",
+                        "`"$pyWin`" -m uvicorn app.main:app --host $env:APP_HOST --port $port > `"$outLog`" 2> `"$errLog`""
+                    )
+                    $res = Invoke-CimMethod -ClassName Win32_Process -MethodName Create `
+                                            -Arguments @{ CommandLine = "cmd.exe /c `"$launcher`""; CurrentDirectory = $deployWin }
+                    if ($res.ReturnValue -ne 0) { throw "Could not start the app: Win32_Process.Create returned $($res.ReturnValue)" }
+                    $launcherPid = $res.ProcessId
+                    Write-Host "Started app launcher (cmd PID $launcherPid); logs in $deployWin/logs"
 
                     # 5. Health check
                     $url = "http://127.0.0.1:$port/api/health"
                     for ($i = 0; $i -lt 90; $i++) {
-                        if ($proc.HasExited) { Get-Content $errLog -Tail 40; throw "Uvicorn exited with code $($proc.ExitCode)" }
+                        if (-not (Get-Process -Id $launcherPid -ErrorAction SilentlyContinue)) {
+                            Get-Content $errLog -Tail 40 -ErrorAction SilentlyContinue
+                            throw "Uvicorn exited during startup - see $errLog"
+                        }
                         try {
                             $r = Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 2
-                            if ($r.StatusCode -eq 200) { Write-Host "Health check OK: $($r.Content)"; exit 0 }
+                            if ($r.StatusCode -eq 200) {
+                                $appPid = (Get-NetTCPConnection -LocalPort $port -State Listen | Select-Object -First 1).OwningProcess
+                                Set-Content -Path "$deploy/app.pid" -Value $appPid -Encoding ascii
+                                Write-Host "Health check OK: $($r.Content) (Uvicorn PID $appPid)"
+                                exit 0
+                            }
                         } catch { }
                         Start-Sleep -Seconds 1
                     }
