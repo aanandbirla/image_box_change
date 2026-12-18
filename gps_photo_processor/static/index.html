@@ -1,0 +1,1311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bulk GPS Map Camera Photo Batch Processor</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-2: #1e293b;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --success: #10b981;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --radius: 12px;
+      --font: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: var(--font);
+      background: radial-gradient(circle at top right, #172554 0%, var(--bg) 45%);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 28px 20px 56px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 24px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .title-wrap h1 {
+      margin: 0;
+      font-size: 1.55rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .title-wrap p {
+      margin: 4px 0 0;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      background: rgba(16, 185, 129, 0.14);
+      color: #6ee7b7;
+      border: 1px solid rgba(16, 185, 129, 0.35);
+    }
+
+    .grid-main {
+      display: grid;
+      grid-template-columns: 1fr 1.15fr;
+      gap: 20px;
+      align-items: start;
+    }
+
+    @media (max-width: 920px) {
+      .grid-main {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .card {
+      background: rgba(17, 24, 39, 0.9);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+    }
+
+    .card + .card {
+      margin-top: 20px;
+    }
+
+    .card-title {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin: 0 0 14px;
+      font-size: 1.05rem;
+      font-weight: 600;
+    }
+
+    .step-badge {
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #93c5fd;
+      background: rgba(59, 130, 246, 0.15);
+      border: 1px solid rgba(59, 130, 246, 0.35);
+      padding: 2px 8px;
+      border-radius: 6px;
+    }
+
+    .dropzone {
+      border: 2px dashed var(--border);
+      border-radius: 10px;
+      padding: 22px 16px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+      background: rgba(30, 41, 59, 0.45);
+    }
+
+    .dropzone:hover,
+    .dropzone.dragover {
+      border-color: var(--accent);
+      background: rgba(59, 130, 246, 0.1);
+    }
+
+    .dropzone strong {
+      display: block;
+      font-size: 0.95rem;
+      margin-bottom: 4px;
+    }
+
+    .dropzone span {
+      color: var(--muted);
+      font-size: 0.84rem;
+    }
+
+    input[type="file"] {
+      display: none;
+    }
+
+    .ref-preview-box {
+      display: none;
+      margin-top: 14px;
+      gap: 14px;
+      align-items: center;
+      background: var(--surface-2);
+      padding: 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+    }
+
+    .ref-preview-box.visible {
+      display: flex;
+    }
+
+    .ref-thumb {
+      width: 88px;
+      height: 88px;
+      object-fit: cover;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      flex-shrink: 0;
+      background: #0f172a;
+    }
+
+    .ref-meta {
+      font-size: 0.84rem;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .ref-meta .filename {
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-bottom: 4px;
+    }
+
+    .status-tag {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-size: 0.76rem;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+
+    .status-tag.ok {
+      background: rgba(16, 185, 129, 0.15);
+      color: #6ee7b7;
+      border: 1px solid rgba(16, 185, 129, 0.35);
+    }
+
+    .status-tag.warn {
+      background: rgba(245, 158, 11, 0.15);
+      color: #fcd34d;
+      border: 1px solid rgba(245, 158, 11, 0.35);
+    }
+
+    .status-tag.err {
+      background: rgba(239, 68, 68, 0.15);
+      color: #fca5a5;
+      border: 1px solid rgba(239, 68, 68, 0.35);
+    }
+
+    .target-summary {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 12px;
+      font-size: 0.86rem;
+      color: var(--muted);
+    }
+
+    .file-list {
+      margin-top: 10px;
+      max-height: 185px;
+      overflow-y: auto;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #0f172a;
+      display: none;
+    }
+
+    .file-list.visible {
+      display: block;
+    }
+
+    .file-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 7px 11px;
+      font-size: 0.82rem;
+      border-bottom: 1px solid rgba(51, 65, 85, 0.5);
+    }
+
+    .file-row:last-child {
+      border-bottom: none;
+    }
+
+    .file-row span:first-child {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      padding-right: 12px;
+    }
+
+    .file-row span:last-child {
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+
+    @media (max-width: 600px) {
+      .form-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .field.full {
+      grid-column: 1 / -1;
+    }
+
+    label {
+      font-size: 0.84rem;
+      font-weight: 600;
+      color: #cbd5e1;
+    }
+
+    input[type="text"],
+    input[type="number"],
+    input[type="datetime-local"],
+    textarea {
+      width: 100%;
+      background: #0f172a;
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 9px 11px;
+      font-family: inherit;
+      font-size: 0.9rem;
+      transition: border-color 0.2s;
+    }
+
+    input:focus,
+    textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    textarea {
+      resize: vertical;
+      min-height: 62px;
+    }
+
+    .hint {
+      font-size: 0.76rem;
+      color: var(--muted);
+    }
+
+    .fallback-box {
+      grid-column: 1 / -1;
+      padding: 12px;
+      border-radius: 10px;
+      background: rgba(30, 41, 59, 0.55);
+      border: 1px solid var(--border);
+      transition: border-color 0.2s;
+    }
+
+    .fallback-box.highlight {
+      border-color: var(--warn);
+      background: rgba(245, 158, 11, 0.08);
+    }
+
+    .fallback-box-title {
+      font-size: 0.84rem;
+      font-weight: 600;
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .toggles {
+      grid-column: 1 / -1;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 4px;
+    }
+
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-size: 0.86rem;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .checkbox-row input {
+      width: 16px;
+      height: 16px;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .actions {
+      display: flex;
+      gap: 10px;
+      margin-top: 18px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      border: none;
+      border-radius: 9px;
+      padding: 11px 18px;
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s, opacity 0.2s;
+      font-family: inherit;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #fff;
+      flex: 1;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+    }
+
+    .btn-primary:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .btn-ghost {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 6px 11px;
+      font-size: 0.8rem;
+    }
+
+    .btn-ghost:hover {
+      background: #273549;
+    }
+
+    .stamp-preview {
+      margin-top: 12px;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: linear-gradient(135deg, #1e3a5f 0%, #334155 48%, #0f172a 100%);
+      position: relative;
+      min-height: 148px;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+    }
+
+    .stamp-preview-hint {
+      position: absolute;
+      top: 10px;
+      right: 12px;
+      font-size: 0.72rem;
+      color: rgba(241, 245, 249, 0.7);
+      background: rgba(15, 23, 42, 0.55);
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+
+    .stamp-banner {
+      background: #10141c;
+      border-top: 1px solid rgba(210, 225, 245, 0.22);
+      padding: 12px 14px;
+      display: flex;
+      align-items: center;
+    }
+
+    .stamp-lines {
+      min-width: 0;
+      width: 100%;
+    }
+
+    .stamp-line-1 {
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: #ffffff;
+      word-break: break-word;
+    }
+
+    .stamp-line-2 {
+      font-size: 0.8rem;
+      color: #dce2eb;
+      margin-top: 2px;
+      word-break: break-word;
+    }
+
+    .stamp-line-3 {
+      font-size: 0.8rem;
+      color: #ffffff;
+      margin-top: 2px;
+    }
+
+    .stamp-line-4 {
+      font-size: 0.76rem;
+      color: #cbd5e1;
+      margin-top: 2px;
+    }
+
+    .badge-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 4px;
+    }
+
+    .progress-card {
+      display: none;
+      margin-top: 20px;
+    }
+
+    .progress-card.visible {
+      display: block;
+    }
+
+    .progress-bar-track {
+      height: 12px;
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      overflow: hidden;
+      margin: 10px 0;
+    }
+
+    .progress-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #3b82f6, #10b981);
+      transition: width 0.25s ease;
+    }
+
+    .stats-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    @media (max-width: 640px) {
+      .stats-row {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    .stat-box {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+    }
+
+    .stat-box .label {
+      font-size: 0.74rem;
+      color: var(--muted);
+    }
+
+    .stat-box .val {
+      font-size: 1.05rem;
+      font-weight: 700;
+      margin-top: 2px;
+    }
+
+    .error-banner {
+      display: none;
+      margin-top: 14px;
+      padding: 11px 14px;
+      border-radius: 8px;
+      background: rgba(239, 68, 68, 0.14);
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      color: #fecaca;
+      font-size: 0.88rem;
+    }
+
+    .error-banner.visible {
+      display: block;
+    }
+
+    .ocr-warning-banner {
+      display: none;
+      margin-top: 10px;
+      padding: 9px 12px;
+      border-radius: 8px;
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      color: #fde68a;
+      font-size: 0.82rem;
+    }
+
+    .ocr-warning-banner.visible {
+      display: block;
+    }
+
+    input.field-highlight,
+    textarea.field-highlight {
+      border-color: var(--warn);
+      background: rgba(245, 158, 11, 0.08);
+    }
+
+    .report-table-wrap {
+      margin-top: 14px;
+      max-height: 230px;
+      overflow: auto;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      display: none;
+    }
+
+    .report-table-wrap.visible {
+      display: block;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.8rem;
+    }
+
+    th, td {
+      padding: 8px 10px;
+      text-align: left;
+      border-bottom: 1px solid rgba(51, 65, 85, 0.6);
+    }
+
+    th {
+      background: #0f172a;
+      position: sticky;
+      top: 0;
+      color: #cbd5e1;
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="title-wrap">
+        <h1>Bulk GPS Map Camera Photo Batch Processor</h1>
+        <p>Batch-stamp visible GPS overlays &amp; rewrite EXIF GPS / DateTime metadata locally on your machine.</p>
+      </div>
+      <div class="pill">100% Local &middot; Zero Cloud &middot; Zero Paid APIs</div>
+    </header>
+
+    <div class="grid-main">
+      <!-- LEFT COLUMN: UPLOADS -->
+      <div>
+        <div class="card">
+          <div class="card-title">
+            <span>1. Reference Photo</span>
+            <span class="step-badge">Source of Truth</span>
+          </div>
+          <div id="refDropzone" class="dropzone" tabindex="0">
+            <strong>Drop 1 Reference Photo here or click to browse</strong>
+            <span>Extracts base Latitude, Longitude &amp; EXIF metadata automatically</span>
+            <input id="refInput" type="file" accept="image/*" />
+          </div>
+
+          <div id="refPreviewBox" class="ref-preview-box">
+            <img id="refThumb" class="ref-thumb" alt="Reference thumbnail" />
+            <div class="ref-meta">
+              <div id="refFilename" class="filename"></div>
+              <div class="badge-row">
+                <span id="refGpsBadge" class="status-tag">Inspecting EXIF...</span>
+                <span id="refOcrBadge" class="status-tag" style="display:none;"></span>
+              </div>
+              <div id="refDetails" class="hint"></div>
+            </div>
+          </div>
+          <div id="refOcrWarningBanner" class="ocr-warning-banner"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>2. Target Photos Batch</span>
+            <span class="step-badge">10 &ndash; 500+ Photos</span>
+          </div>
+          <div id="targetDropzone" class="dropzone" tabindex="0">
+            <strong>Drop multiple Target Photos here or click to select</strong>
+            <span>Supports JPG, JPEG, PNG, WebP, BMP, TIFF &middot; Originals never overwritten</span>
+            <input id="targetInput" type="file" accept="image/*" multiple />
+          </div>
+
+          <div class="target-summary">
+            <span id="targetCountText">0 target photos selected</span>
+            <button id="clearTargetsBtn" type="button" class="btn btn-ghost" style="display:none;">Clear list</button>
+          </div>
+          <div id="targetFileList" class="file-list"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>Live Stamp Preview</span>
+            <span class="step-badge">Before / After Info</span>
+          </div>
+          <div class="stamp-preview">
+            <span class="stamp-preview-hint">Opaque In-Place Card Preview</span>
+            <div class="stamp-banner">
+              <div class="stamp-lines">
+                <div id="previewTitle" class="stamp-line-1">Location Title</div>
+                <div id="previewAddr" class="stamp-line-2">Enter Full Address to preview</div>
+                <div id="previewCoords" class="stamp-line-3">Lat 0.000000&deg; Long 0.000000&deg;</div>
+                <div id="previewDate" class="stamp-line-4">Wednesday, --/--/---- --:-- -- GMT +05:30</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- RIGHT COLUMN: CONFIGURATION & PROCESSING -->
+      <div>
+        <div class="card">
+          <div class="card-title">
+            <span>3. Stamp &amp; EXIF Configuration</span>
+            <span class="step-badge">Parameters</span>
+          </div>
+
+          <form id="batchForm" class="form-grid" novalidate onsubmit="return false;">
+            <div class="field full">
+              <label for="locationTitleInput">Location Title (Line 1, Bold)</label>
+              <input id="locationTitleInput" type="text" placeholder="e.g., Baroli, Madhya Pradesh, India" />
+              <span id="ocrSourceHint" class="hint">Auto-filled via local OCR when a reference stamp is detected (editable).</span>
+            </div>
+
+            <div class="field full">
+              <label for="addressInput">Full Address (Line 2, displayed on every photo)</label>
+              <textarea id="addressInput" placeholder="e.g., P59q+4r, Baroli, Madhya Pradesh 455221, India" required></textarea>
+              <span class="hint">Wraps automatically up to 2 lines inside the detected stamp card.</span>
+            </div>
+
+            <div class="field">
+              <label for="startDtInput">Start Date &amp; Time</label>
+              <input id="startDtInput" type="datetime-local" required />
+            </div>
+
+            <div class="field">
+              <label for="timeGapInput">Time Gap per Photo (minutes)</label>
+              <input id="timeGapInput" type="number" step="0.5" value="2" required />
+              <span class="hint">e.g. 2 adds +2 min sequentially; 0 keeps identical time.</span>
+            </div>
+
+            <div class="field">
+              <label for="gpsOffsetInput">GPS Variation Range (&plusmn; decimal degrees)</label>
+              <input id="gpsOffsetInput" type="number" step="0.00001" min="0" max="10" value="0.00008" required />
+              <span class="hint">&plusmn;0.00008&deg; &approx; 5&ndash;8 meters unique jitter per photo; 0 disables jitter.</span>
+            </div>
+
+            <div class="field">
+              <label for="timezoneInput">Timezone Label</label>
+              <input id="timezoneInput" type="text" value="GMT +05:30" />
+            </div>
+
+            <div id="fallbackBox" class="fallback-box">
+              <div class="fallback-box-title">
+                <span>Manual Fallback Lat / Long</span>
+                <span id="fallbackHintTag" class="hint">Used only if reference photo has no EXIF GPS</span>
+              </div>
+              <div class="form-grid">
+                <div class="field">
+                  <label for="fallbackLatInput">Fallback Latitude</label>
+                  <input id="fallbackLatInput" type="number" step="0.000001" min="-90" max="90" placeholder="e.g., 28.494950" />
+                </div>
+                <div class="field">
+                  <label for="fallbackLonInput">Fallback Longitude</label>
+                  <input id="fallbackLonInput" type="number" step="0.000001" min="-180" max="180" placeholder="e.g., 77.089540" />
+                </div>
+              </div>
+            </div>
+
+            <div class="toggles">
+              <label class="checkbox-row">
+                <input id="showIndiaFlagInput" type="checkbox" checked />
+                <span>Display crisp Indian Flag icon next to Location Title on Line 1</span>
+              </label>
+              <label class="checkbox-row">
+                <input id="preserveOriginalsInput" type="checkbox" checked />
+                <span>Preserve unmodified original target copies inside ZIP (<code>originals/</code> folder)</span>
+              </label>
+              <label class="checkbox-row">
+                <input id="includeJsonInput" type="checkbox" checked />
+                <span>Include <code>processing_summary.json</code> alongside <code>processing_report.csv</code></span>
+              </label>
+            </div>
+
+            <div class="field full">
+              <div id="errorBanner" class="error-banner"></div>
+              <div class="actions">
+                <button id="processBtn" type="submit" class="btn btn-primary">
+                  Process Batch &amp; Download ZIP
+                </button>
+              </div>
+            </div>
+          </form>
+        </div>
+
+        <div id="progressCard" class="card progress-card">
+          <div class="card-title">
+            <span id="progressHeading">Processing Batch...</span>
+            <span id="progressPctBadge" class="step-badge">0%</span>
+          </div>
+          <div class="progress-bar-track">
+            <div id="progressBarFill" class="progress-bar-fill"></div>
+          </div>
+          <div id="progressSubtitle" class="hint">Preparing upload...</div>
+
+          <div class="stats-row">
+            <div class="stat-box">
+              <div class="label">Total Photos</div>
+              <div id="statTotal" class="val">0</div>
+            </div>
+            <div class="stat-box">
+              <div class="label">Succeeded</div>
+              <div id="statSuccess" class="val" style="color: var(--success);">0</div>
+            </div>
+            <div class="stat-box">
+              <div class="label">Failed</div>
+              <div id="statFailed" class="val" style="color: var(--danger);">0</div>
+            </div>
+            <div class="stat-box">
+              <div class="label">Coord Source</div>
+              <div id="statSource" class="val" style="font-size: 0.86rem;">&mdash;</div>
+            </div>
+          </div>
+
+          <div id="reportTableWrap" class="report-table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Original</th>
+                  <th>Applied Lat / Lon</th>
+                  <th>Timestamp</th>
+                  <th>Mode</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="reportTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const state = {
+      refFile: null,
+      refMeta: null,
+      targetFiles: [],
+      pollTimer: null,
+      isRunning: false,
+      ocrAutoFilled: false,
+    };
+
+    const el = (id) => document.getElementById(id);
+
+    // Initialize default datetime-local to current local minute
+    (function initDefaultDateTime() {
+      const now = new Date();
+      const pad = (n) => String(n).padStart(2, "0");
+      const formatted = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+      el("startDtInput").value = formatted;
+    })();
+
+    function showError(msg) {
+      const box = el("errorBanner");
+      if (!msg) {
+        box.textContent = "";
+        box.classList.remove("visible");
+        return;
+      }
+      box.textContent = msg;
+      box.classList.add("visible");
+    }
+
+    function formatBytes(bytes) {
+      if (bytes < 1024) return `${bytes} B`;
+      if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+      return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+    }
+
+    function formatPreviewDate(isoVal, tz) {
+      if (!isoVal) return `Weekday, --/--/---- --:-- -- ${tz || "GMT +05:30"}`;
+      const d = new Date(isoVal);
+      if (Number.isNaN(d.getTime())) return `${isoVal} ${tz || "GMT +05:30"}`;
+      const weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+      const pad = (n) => String(n).padStart(2, "0");
+      let hours = d.getHours();
+      const ampm = hours >= 12 ? "PM" : "AM";
+      hours = hours % 12 || 12;
+      return `${weekdays[d.getDay()]}, ${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(hours)}:${pad(d.getMinutes())} ${ampm} ${tz || "GMT +05:30"}`;
+    }
+
+    function updateStampPreview() {
+      const title = el("locationTitleInput").value.trim() || "Location Title";
+      const addr = el("addressInput").value.trim() || "Enter Full Address to preview";
+      const showFlag = el("showIndiaFlagInput").checked || title.toLowerCase().includes("india") || addr.toLowerCase().includes("india");
+      el("previewTitle").textContent = showFlag ? `${title} [IN]` : title;
+      el("previewAddr").textContent = addr;
+
+      let lat = null;
+      let lon = null;
+      if (state.refMeta && state.refMeta.has_gps) {
+        lat = state.refMeta.latitude;
+        lon = state.refMeta.longitude;
+      } else {
+        const fLat = parseFloat(el("fallbackLatInput").value);
+        const fLon = parseFloat(el("fallbackLonInput").value);
+        if (!Number.isNaN(fLat) && !Number.isNaN(fLon)) {
+          lat = fLat;
+          lon = fLon;
+        }
+      }
+
+      if (lat !== null && lon !== null) {
+        el("previewCoords").textContent = `Lat ${Number(lat).toFixed(6)}\u00B0 Long ${Number(lon).toFixed(6)}\u00B0`;
+      } else {
+        el("previewCoords").textContent = "Lat 0.000000\u00B0 Long 0.000000\u00B0";
+      }
+
+      el("previewDate").textContent = formatPreviewDate(
+        el("startDtInput").value,
+        el("timezoneInput").value.trim()
+      );
+    }
+
+    async function handleReferenceSelection(file) {
+      if (!file) return;
+      showError("");
+      state.refFile = file;
+      state.refMeta = null;
+
+      el("refPreviewBox").classList.add("visible");
+      el("refFilename").textContent = file.name;
+      el("refGpsBadge").className = "status-tag";
+      el("refGpsBadge").textContent = "Inspecting EXIF & OCR...";
+      el("refOcrBadge").style.display = "none";
+      el("refOcrWarningBanner").textContent = "";
+      el("refOcrWarningBanner").classList.remove("visible");
+      el("locationTitleInput").classList.remove("field-highlight");
+      el("addressInput").classList.remove("field-highlight");
+      el("refDetails").textContent = formatBytes(file.size);
+
+      const objUrl = URL.createObjectURL(file);
+      el("refThumb").onload = () => URL.revokeObjectURL(objUrl);
+      el("refThumb").src = objUrl;
+
+      const fd = new FormData();
+      fd.append("reference_photo", file);
+
+      try {
+        const res = await fetch("/api/inspect-reference", { method: "POST", body: fd });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.detail || "Failed to inspect reference photo.");
+        }
+        state.refMeta = data;
+        if (data.has_gps) {
+          el("refGpsBadge").className = "status-tag ok";
+          el("refGpsBadge").textContent = `EXIF GPS: ${data.latitude.toFixed(6)}, ${data.longitude.toFixed(6)}`;
+          el("fallbackBox").classList.remove("highlight");
+          el("fallbackHintTag").textContent = "Optional (EXIF GPS detected)";
+        } else if (data.ocr_lat !== null && data.ocr_lon !== null) {
+          el("refGpsBadge").className = "status-tag warn";
+          el("refGpsBadge").textContent = `OCR Fallback GPS: ${data.ocr_lat.toFixed(6)}, ${data.ocr_lon.toFixed(6)}`;
+          el("fallbackLatInput").value = data.ocr_lat.toFixed(6);
+          el("fallbackLonInput").value = data.ocr_lon.toFixed(6);
+          el("fallbackBox").classList.remove("highlight");
+          el("fallbackHintTag").textContent = "Auto-filled from OCR (editable)";
+        } else {
+          el("refGpsBadge").className = "status-tag warn";
+          el("refGpsBadge").textContent = "No EXIF/OCR GPS found — enter Fallback Lat/Long";
+          el("fallbackBox").classList.add("highlight");
+          el("fallbackHintTag").textContent = "Required for this reference photo";
+        }
+
+        // Auto-populate Location Title & Full Address from OCR if extracted
+        const ocrBadge = el("refOcrBadge");
+        const ocrWarningBox = el("refOcrWarningBanner");
+        ocrBadge.style.display = "inline-block";
+        if (data.extracted_title || data.extracted_address) {
+          if (data.extracted_title) {
+            el("locationTitleInput").value = data.extracted_title;
+          }
+          if (data.extracted_address) {
+            el("addressInput").value = data.extracted_address;
+          }
+          state.ocrAutoFilled = true;
+          ocrBadge.className = "status-tag ok";
+          ocrBadge.textContent = "Address Source: OCR Auto-Extracted";
+          el("ocrSourceHint").textContent = "Auto-filled from reference photo via local OCR (editable).";
+        } else if (data.ocr_warning) {
+          if (state.ocrAutoFilled) {
+            el("locationTitleInput").value = "";
+            el("addressInput").value = "";
+            state.ocrAutoFilled = false;
+          }
+          el("locationTitleInput").classList.add("field-highlight");
+          el("addressInput").classList.add("field-highlight");
+          ocrWarningBox.textContent = data.ocr_warning;
+          ocrWarningBox.classList.add("visible");
+          ocrBadge.className = "status-tag warn";
+          ocrBadge.textContent = "Address Source: Manual Required";
+          el("ocrSourceHint").textContent = data.ocr_warning;
+        } else if (data.ocr_status === "unavailable") {
+          state.ocrAutoFilled = false;
+          ocrBadge.className = "status-tag warn";
+          ocrBadge.textContent = "Address Source: Manual (OCR unavailable)";
+          el("ocrSourceHint").textContent = "OCR engine unavailable; enter Location Title & Full Address manually.";
+        } else {
+          state.ocrAutoFilled = false;
+          ocrBadge.className = "status-tag warn";
+          ocrBadge.textContent = "Address Source: Manual Entry";
+          el("ocrSourceHint").textContent = "No stamp text detected via OCR; enter Location Title & Full Address manually.";
+        }
+
+        const parts = [`${data.width}x${data.height}px`];
+        if (data.image_format) parts.push(data.image_format);
+        if (data.orientation && data.orientation !== 1) parts.push(`EXIF Orient ${data.orientation}`);
+        if (data.datetime_original) parts.push(`EXIF Date: ${data.datetime_original}`);
+        el("refDetails").textContent = parts.join(" \u00B7 ");
+      } catch (err) {
+        el("refGpsBadge").className = "status-tag err";
+        el("refGpsBadge").textContent = "Invalid reference image";
+        el("refDetails").textContent = err.message;
+      }
+      updateStampPreview();
+    }
+
+    function renderTargetList() {
+      const files = state.targetFiles;
+      const totalBytes = files.reduce((acc, f) => acc + f.size, 0);
+      el("targetCountText").textContent =
+        files.length === 0
+          ? "0 target photos selected"
+          : `${files.length} target photo${files.length === 1 ? "" : "s"} selected (${formatBytes(totalBytes)})`;
+
+      el("clearTargetsBtn").style.display = files.length > 0 ? "inline-block" : "none";
+      const listEl = el("targetFileList");
+      listEl.innerHTML = "";
+
+      if (files.length === 0) {
+        listEl.classList.remove("visible");
+        return;
+      }
+      listEl.classList.add("visible");
+
+      const maxPreview = 200;
+      const frag = document.createDocumentFragment();
+      files.slice(0, maxPreview).forEach((file, idx) => {
+        const row = document.createElement("div");
+        row.className = "file-row";
+        const nameSpan = document.createElement("span");
+        nameSpan.textContent = `${idx + 1}. ${file.name}`;
+        const sizeSpan = document.createElement("span");
+        sizeSpan.textContent = formatBytes(file.size);
+        row.appendChild(nameSpan);
+        row.appendChild(sizeSpan);
+        frag.appendChild(row);
+      });
+
+      if (files.length > maxPreview) {
+        const moreRow = document.createElement("div");
+        moreRow.className = "file-row";
+        moreRow.innerHTML = `<span>...and ${files.length - maxPreview} more files</span><span>Batch ready</span>`;
+        frag.appendChild(moreRow);
+      }
+      listEl.appendChild(frag);
+    }
+
+    function addTargetFiles(fileList) {
+      if (!fileList || fileList.length === 0) return;
+      showError("");
+      const existing = new Set(state.targetFiles.map((f) => `${f.name}:${f.size}:${f.lastModified}`));
+      for (const file of fileList) {
+        const key = `${file.name}:${file.size}:${file.lastModified}`;
+        if (!existing.has(key)) {
+          existing.add(key);
+          state.targetFiles.push(file);
+        }
+      }
+      renderTargetList();
+    }
+
+    function setupDropzone(zoneEl, inputEl, onFiles) {
+      zoneEl.addEventListener("click", () => inputEl.click());
+      zoneEl.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          inputEl.click();
+        }
+      });
+      zoneEl.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        zoneEl.classList.add("dragover");
+      });
+      zoneEl.addEventListener("dragleave", () => zoneEl.classList.remove("dragover"));
+      zoneEl.addEventListener("drop", (e) => {
+        e.preventDefault();
+        zoneEl.classList.remove("dragover");
+        if (e.dataTransfer && e.dataTransfer.files) {
+          onFiles(e.dataTransfer.files);
+        }
+      });
+      inputEl.addEventListener("change", () => {
+        if (inputEl.files) {
+          onFiles(inputEl.files);
+          inputEl.value = "";
+        }
+      });
+    }
+
+    setupDropzone(el("refDropzone"), el("refInput"), (files) => handleReferenceSelection(files[0]));
+    setupDropzone(el("targetDropzone"), el("targetInput"), (files) => addTargetFiles(files));
+
+    el("clearTargetsBtn").addEventListener("click", () => {
+      state.targetFiles = [];
+      renderTargetList();
+    });
+
+    ["locationTitleInput", "addressInput"].forEach((id) => {
+      el(id).addEventListener("input", () => {
+        state.ocrAutoFilled = false;
+        el(id).classList.remove("field-highlight");
+      });
+    });
+
+    ["locationTitleInput", "addressInput", "startDtInput", "timezoneInput", "fallbackLatInput", "fallbackLonInput", "showIndiaFlagInput"].forEach((id) => {
+      el(id).addEventListener("input", updateStampPreview);
+      el(id).addEventListener("change", updateStampPreview);
+    });
+    updateStampPreview();
+
+    function formatCoordSource(src) {
+      if (src === "reference_exif") return "Reference EXIF";
+      if (src === "ocr_fallback") return "OCR Fallback";
+      return "Manual Fallback";
+    }
+
+    function triggerZipDownload(jobId) {
+      const link = document.createElement("a");
+      link.href = `/api/jobs/${encodeURIComponent(jobId)}/download`;
+      link.download = "";
+      link.style.display = "none";
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    }
+
+    function renderSummaryTable(rows) {
+      const wrap = el("reportTableWrap");
+      const tbody = el("reportTableBody");
+      tbody.innerHTML = "";
+      if (!rows || rows.length === 0) {
+        wrap.classList.remove("visible");
+        return;
+      }
+      const frag = document.createDocumentFragment();
+      rows.forEach((r) => {
+        const tr = document.createElement("tr");
+        const statusColor = r.status === "success" ? "#6ee7b7" : "#fca5a5";
+        tr.innerHTML = `
+          <td></td>
+          <td></td>
+          <td></td>
+          <td></td>
+          <td style="color:${statusColor};font-weight:600;"></td>
+        `;
+        tr.children[0].textContent = r.original_filename;
+        tr.children[1].textContent = `${r.applied_lat}, ${r.applied_lon}`;
+        tr.children[2].textContent = r.applied_datetime;
+        tr.children[3].textContent = r.stamp_mode || "\u2014";
+        tr.children[4].textContent = r.status === "success" ? "success" : `failed: ${r.error_message}`;
+        frag.appendChild(tr);
+      });
+      tbody.appendChild(frag);
+      wrap.classList.add("visible");
+    }
+
+    function setRunning(running) {
+      state.isRunning = running;
+      el("processBtn").disabled = running;
+      el("processBtn").textContent = running ? "Processing Batch..." : "Process Batch & Download ZIP";
+    }
+
+    async function pollJob(jobId) {
+      try {
+        const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`);
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.detail || "Lost track of processing job.");
+        }
+
+        const pct = data.total > 0 ? Math.round((data.processed / data.total) * 100) : 0;
+        el("progressBarFill").style.width = `${pct}%`;
+        el("progressPctBadge").textContent = `${pct}%`;
+        el("statTotal").textContent = data.total;
+        el("statSuccess").textContent = data.succeeded;
+        el("statFailed").textContent = data.failed;
+        el("statSource").textContent = formatCoordSource(data.coordinate_source);
+
+        if (data.status === "completed") {
+          clearInterval(state.pollTimer);
+          state.pollTimer = null;
+          el("progressHeading").textContent = "Batch Complete \u2014 Downloading ZIP";
+          el("progressSubtitle").textContent =
+            `Processed ${data.succeeded} of ${data.total} photos (${data.base_latitude.toFixed(6)}, ${data.base_longitude.toFixed(6)}). Temporary files auto-cleaned after download.`;
+          renderSummaryTable(data.sample_rows);
+          setRunning(false);
+          triggerZipDownload(jobId);
+          return;
+        }
+
+        if (data.status === "failed") {
+          clearInterval(state.pollTimer);
+          state.pollTimer = null;
+          setRunning(false);
+          el("progressHeading").textContent = "Batch Failed";
+          showError(data.error || "Batch processing failed.");
+          return;
+        }
+
+        el("progressHeading").textContent = "Stamping Photos & Writing EXIF...";
+        el("progressSubtitle").textContent = data.current_file
+          ? `Processed ${data.processed} / ${data.total} \u2014 ${data.current_file}`
+          : `Processed ${data.processed} / ${data.total}...`;
+      } catch (err) {
+        clearInterval(state.pollTimer);
+        state.pollTimer = null;
+        setRunning(false);
+        showError(err.message);
+      }
+    }
+
+    el("batchForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      if (state.isRunning) return;
+      showError("");
+
+      if (!state.refFile) {
+        showError("Please upload 1 Reference Photo.");
+        return;
+      }
+      if (state.targetFiles.length === 0) {
+        showError("Please select at least 1 Target Photo.");
+        return;
+      }
+      const address = el("addressInput").value.trim();
+      if (!address) {
+        showError("Please enter a Common Address.");
+        return;
+      }
+      const startDt = el("startDtInput").value;
+      if (!startDt) {
+        showError("Please choose a Start Date & Time.");
+        return;
+      }
+      if (state.refMeta && !state.refMeta.has_gps) {
+        if (!el("fallbackLatInput").value.trim() || !el("fallbackLonInput").value.trim()) {
+          showError("Reference photo has no EXIF GPS tags. Please enter Manual Fallback Latitude and Longitude.");
+          return;
+        }
+      }
+
+      const fd = new FormData();
+      fd.append("reference_photo", state.refFile);
+      state.targetFiles.forEach((f) => fd.append("target_photos", f));
+      fd.append("location_title", el("locationTitleInput").value.trim());
+      fd.append("address", address);
+      fd.append("start_datetime", startDt);
+      fd.append("time_gap_minutes", el("timeGapInput").value || "2");
+      fd.append("gps_offset", el("gpsOffsetInput").value || "0.00008");
+      fd.append("timezone_label", el("timezoneInput").value.trim() || "GMT +05:30");
+      fd.append("fallback_lat", el("fallbackLatInput").value.trim());
+      fd.append("fallback_lon", el("fallbackLonInput").value.trim());
+      fd.append("preserve_originals", el("preserveOriginalsInput").checked ? "true" : "false");
+      fd.append("include_json_summary", el("includeJsonInput").checked ? "true" : "false");
+      fd.append("show_india_flag", el("showIndiaFlagInput").checked ? "true" : "false");
+
+      setRunning(true);
+      el("progressCard").classList.add("visible");
+      el("reportTableWrap").classList.remove("visible");
+      el("progressBarFill").style.width = "0%";
+      el("progressPctBadge").textContent = "0%";
+      el("progressHeading").textContent = "Uploading Batch...";
+      el("progressSubtitle").textContent = `Uploading ${state.targetFiles.length} target photos...`;
+      el("statTotal").textContent = state.targetFiles.length;
+      el("statSuccess").textContent = "0";
+      el("statFailed").textContent = "0";
+      el("statSource").textContent = "\u2014";
+
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", "/api/jobs");
+
+      xhr.upload.onprogress = (evt) => {
+        if (evt.lengthComputable) {
+          const uploadPct = Math.round((evt.loaded / evt.total) * 100);
+          el("progressBarFill").style.width = `${Math.min(uploadPct, 99)}%`;
+          el("progressPctBadge").textContent = `${uploadPct}%`;
+          el("progressSubtitle").textContent = `Uploading photos: ${formatBytes(evt.loaded)} / ${formatBytes(evt.total)}`;
+        }
+      };
+
+      xhr.onload = () => {
+        let data = {};
+        try {
+          data = JSON.parse(xhr.responseText || "{}");
+        } catch (_) {}
+
+        if (xhr.status >= 200 && xhr.status < 300 && data.job_id) {
+          el("progressBarFill").style.width = "0%";
+          el("progressPctBadge").textContent = "0%";
+          el("statSource").textContent = formatCoordSource(data.coordinate_source);
+          pollJob(data.job_id);
+          state.pollTimer = setInterval(() => pollJob(data.job_id), 350);
+        } else {
+          setRunning(false);
+          el("progressHeading").textContent = "Upload Rejected";
+          showError(data.detail || `Server error (${xhr.status})`);
+        }
+      };
+
+      xhr.onerror = () => {
+        setRunning(false);
+        el("progressHeading").textContent = "Network Error";
+        showError("Could not reach the local server. Ensure uvicorn is running.");
+      };
+
+      xhr.send(fd);
+    });
+  </script>
+</body>
+</html>
