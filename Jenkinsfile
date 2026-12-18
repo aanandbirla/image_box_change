@@ -43,14 +43,30 @@ pipeline {
             steps {
                 powershell '''
                     $ErrorActionPreference = "Stop"
-                    if ([string]::IsNullOrWhiteSpace($env:PYTHON_EXE) -or -not (Test-Path $env:PYTHON_EXE)) {
-                        throw "Python 3.12 not found at '$env:PYTHON_EXE'. Set the PYTHON_EXE build parameter to the python.exe path on this agent."
+                    # Find Python 3.12: PYTHON_EXE parameter -> system-wide default -> py launcher
+                    $basePy = $null
+                    foreach ($c in @($env:PYTHON_EXE, "C:/Program Files/Python312/python.exe")) {
+                        if (-not [string]::IsNullOrWhiteSpace($c) -and (Test-Path $c)) { $basePy = $c; break }
                     }
-                    & $env:PYTHON_EXE --version
+                    if (-not $basePy -and (Get-Command py -ErrorAction SilentlyContinue)) {
+                        try {
+                            $found = & py -3.12 -c "import sys; print(sys.executable)" 2>$null
+                            if ($LASTEXITCODE -eq 0 -and $found) { $basePy = ($found | Select-Object -Last 1).Trim() }
+                        } catch { }
+                    }
+                    if (-not $basePy) {
+                        throw ("Python 3.12 not found on this Jenkins machine (tried PYTHON_EXE='$env:PYTHON_EXE', " +
+                               "C:/Program Files/Python312/python.exe and 'py -3.12'). Install it as Administrator: " +
+                               "winget install --id Python.Python.3.12 -e --scope machine")
+                    }
+                    & $basePy -c "import sys; sys.exit(0 if sys.version_info[:2] == (3, 12) else 1)"
+                    if ($LASTEXITCODE -ne 0) { throw "$basePy is not Python 3.12 (rapidocr-onnxruntime needs 3.12)." }
+                    Write-Host "Using Python: $basePy"
+                    & $basePy --version
                     Set-Location $env:APP_DIR
                     if (-not (Test-Path ".venv/Scripts/python.exe")) {
-                        Write-Host "Creating CI virtual environment with $env:PYTHON_EXE"
-                        & $env:PYTHON_EXE -m venv .venv
+                        Write-Host "Creating CI virtual environment with $basePy"
+                        & $basePy -m venv .venv
                         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
                     }
                     & .venv/Scripts/python.exe -m pip install -r requirements.txt
@@ -117,7 +133,10 @@ pipeline {
                     # 3. Runtime virtual environment
                     $py = "$deploy/.venv/Scripts/python.exe"
                     if (-not (Test-Path $py)) {
-                        & $env:PYTHON_EXE -m venv "$deploy/.venv"
+                        # Same Python 3.12 that the Setup stage found (base interpreter of the CI venv)
+                        $basePy = (& "$src/.venv/Scripts/python.exe" -c "import sys; print(sys._base_executable)").Trim()
+                        Write-Host "Creating runtime virtual environment with $basePy"
+                        & $basePy -m venv "$deploy/.venv"
                         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
                     }
                     & $py -m pip install -r "$deploy/requirements.txt"
