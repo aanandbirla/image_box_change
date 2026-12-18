@@ -43,9 +43,11 @@ pipeline {
             steps {
                 powershell '''
                     $ErrorActionPreference = "Stop"
-                    # Find Python 3.12: PYTHON_EXE parameter -> system-wide default -> py launcher
+                    # Find Python 3.12: PYTHON_EXE parameter -> system-wide default -> per-user installs -> py launcher
                     $basePy = $null
-                    foreach ($c in @($env:PYTHON_EXE, "C:/Program Files/Python312/python.exe")) {
+                    $userInstalls = @(Get-ChildItem -Path "C:/Users/*/AppData/Local/Programs/Python/Python312/python.exe" -ErrorAction SilentlyContinue |
+                                      Select-Object -ExpandProperty FullName)
+                    foreach ($c in @($env:PYTHON_EXE, "C:/Program Files/Python312/python.exe") + $userInstalls) {
                         if (-not [string]::IsNullOrWhiteSpace($c) -and (Test-Path $c)) { $basePy = $c; break }
                     }
                     if (-not $basePy -and (Get-Command py -ErrorAction SilentlyContinue)) {
@@ -56,7 +58,7 @@ pipeline {
                     }
                     if (-not $basePy) {
                         throw ("Python 3.12 not found on this Jenkins machine (tried PYTHON_EXE='$env:PYTHON_EXE', " +
-                               "C:/Program Files/Python312/python.exe and 'py -3.12'). Install it as Administrator: " +
+                               "C:/Program Files/Python312/python.exe, C:/Users/*/AppData/Local/Programs/Python/Python312 and 'py -3.12'). Install it as Administrator: " +
                                "winget install --id Python.Python.3.12 -e --scope machine")
                     }
                     & $basePy -c "import sys; sys.exit(0 if sys.version_info[:2] == (3, 12) else 1)"
