@@ -9,7 +9,15 @@
 //   - Plugins: Pipeline, Git, JUnit (all part of the suggested plugin set)
 
 pipeline {
-    agent any   // must resolve to a Windows agent; replace with: agent { label 'windows' } if you use labels
+    // Must resolve to a Windows agent (set label 'windows' if you use labels).
+    // Short custom workspace: the default one under C:/WINDOWS/system32/config/systemprofile/...
+    // pushes torch's deepest files past the 260-character Windows path limit and pip fails.
+    agent {
+        node {
+            label ''
+            customWorkspace "C:/jws/${env.JOB_NAME}"
+        }
+    }
 
     parameters {
         string(name: 'APP_PORT',          defaultValue: '2100',     description: 'Port the app listens on')
