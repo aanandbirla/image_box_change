@@ -1,9 +1,11 @@
 // Jenkins pipeline for gps_photo_processor (FastAPI + Uvicorn)
 // Builds, tests and deploys the app on a WINDOWS Jenkins agent, serving it on port 2100.
 //
-// Agent prerequisites (one-time, already true on the dev machine):
-//   - Python 3.12 (rapidocr-onnxruntime does not support 3.13+)
-//   - Microsoft Visual C++ 2015-2022 Redistributable x64 (needed by onnxruntime / torch)
+// Agent prerequisites (one-time, run as Administrator on the Jenkins machine):
+//   - Python 3.12, system-wide (rapidocr-onnxruntime does not support 3.13+):
+//       winget install --id Python.Python.3.12 -e --scope machine
+//   - Microsoft Visual C++ 2015-2022 Redistributable x64 (needed by onnxruntime / torch):
+//       winget install --id Microsoft.VCRedist.2015+.x64 -e
 //   - Plugins: Pipeline, Git, JUnit (all part of the suggested plugin set)
 
 pipeline {
@@ -12,9 +14,9 @@ pipeline {
     parameters {
         string(name: 'APP_PORT',          defaultValue: '2100',     description: 'Port the app listens on')
         string(name: 'APP_HOST',          defaultValue: '0.0.0.0',  description: '0.0.0.0 = reachable from the network, 127.0.0.1 = this machine only')
-        string(name: 'PYTHON_EXE',        defaultValue: 'C:/Users/Reboot Tech/AppData/Local/Programs/Python/Python312/python.exe', description: 'Python 3.12 interpreter used to create the virtual environments')
+        string(name: 'PYTHON_EXE',        defaultValue: 'C:/Program Files/Python312/python.exe', description: 'Python 3.12 interpreter on the Jenkins agent (system-wide install, so the Jenkins service account can use it)')
         string(name: 'DEPLOY_DIR',        defaultValue: 'C:/apps/gps_photo_processor', description: 'Where the running copy of the app lives (outside the Jenkins workspace)')
-        string(name: 'EASYOCR_MODEL_DIR', defaultValue: 'C:/Users/Reboot Tech/.EasyOCR', description: 'Shared EasyOCR model folder, so the ~300 MB models are not re-downloaded')
+        string(name: 'EASYOCR_MODEL_DIR', defaultValue: 'C:/ProgramData/EasyOCR', description: 'Shared EasyOCR model folder (~300 MB, downloaded once on first OCR use)')
         booleanParam(name: 'RUN_TESTS',   defaultValue: true,       description: 'Run the pytest suite before deploying (~4 min)')
     }
 
@@ -25,6 +27,11 @@ pipeline {
     }
 
     environment {
+        // Build parameters are NOT exported as env vars on the first build, so map them explicitly
+        APP_PORT                      = "${params.APP_PORT}"
+        APP_HOST                      = "${params.APP_HOST}"
+        PYTHON_EXE                    = "${params.PYTHON_EXE}"
+        DEPLOY_DIR                    = "${params.DEPLOY_DIR}"
         APP_DIR                       = 'gps_photo_processor'
         PYTHONUTF8                    = '1'   // avoids EasyOCR progress-bar UnicodeEncodeError on Windows
         PIP_DISABLE_PIP_VERSION_CHECK = '1'
@@ -36,6 +43,10 @@ pipeline {
             steps {
                 powershell '''
                     $ErrorActionPreference = "Stop"
+                    if ([string]::IsNullOrWhiteSpace($env:PYTHON_EXE) -or -not (Test-Path $env:PYTHON_EXE)) {
+                        throw "Python 3.12 not found at '$env:PYTHON_EXE'. Set the PYTHON_EXE build parameter to the python.exe path on this agent."
+                    }
+                    & $env:PYTHON_EXE --version
                     Set-Location $env:APP_DIR
                     if (-not (Test-Path ".venv/Scripts/python.exe")) {
                         Write-Host "Creating CI virtual environment with $env:PYTHON_EXE"
