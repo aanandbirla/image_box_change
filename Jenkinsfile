@@ -81,10 +81,21 @@ pipeline {
                     }
                     & .venv/Scripts/python.exe -m pip install -r requirements.txt
                     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+                    # pip check validates package metadata only, not native DLLs: see the OCR preflight stage
                     & .venv/Scripts/python.exe -m pip check
                     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-                    & .venv/Scripts/python.exe -c "from rapidocr_onnxruntime import RapidOCR; RapidOCR(); print('RapidOCR OK')"
-                    if ($LASTEXITCODE -ne 0) { Write-Host "RapidOCR failed to load - is the VC++ Redistributable installed on this agent?"; exit $LASTEXITCODE }
+                '''
+            }
+        }
+
+        stage('OCR preflight') {
+            // Fails fast with the exact missing DLL / VC++ runtime problem and how to fix it,
+            // instead of letting the OCR tests or the deployed app fail later.
+            steps {
+                powershell '''
+                    Set-Location $env:APP_DIR
+                    & .venv/Scripts/python.exe ../ci/ocr_preflight.py
+                    exit $LASTEXITCODE
                 '''
             }
         }
@@ -94,7 +105,7 @@ pipeline {
             steps {
                 powershell '''
                     Set-Location $env:APP_DIR
-                    & .venv/Scripts/python.exe -m pytest -v -p no:cacheprovider --junitxml=test-results.xml
+                    & .venv/Scripts/python.exe -m pytest tests ../ci -v -p no:cacheprovider --junitxml=test-results.xml
                     exit $LASTEXITCODE
                 '''
             }
